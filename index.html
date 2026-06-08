@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Repliegue</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f8fafc;
+            --text: #0f172a;
+            --border: #cbd5e1;
+        }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            max-width: 800px;
+            margin: 3vh auto 0; /* Espaciado superior del 3% */
+            padding: 20px;
+        }
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 15px;
+            font-size: 16px;
+            font-weight: bold;
+            border: 2px solid var(--border);
+            background: white;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: 0.2s;
+        }
+        .tab-btn.active {
+            border-color: var(--primary);
+            background: var(--primary);
+            color: white;
+        }
+        .form-group {
+            margin-bottom: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        .btn-time {
+            background: #475569;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-bottom: 10px;
+            width: 100%;
+        }
+        .button-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .selection-btn {
+            padding: 10px 15px;
+            border: 1px solid var(--border);
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .selection-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        .btn-submit {
+            background: #16a34a;
+            color: white;
+            border: none;
+            padding: 15px;
+            width: 100%;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .btn-submit:disabled {
+            background: #9ca3af;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="setTipo('REPLIEGUE RAPIDO')" id="tab-rapido">REPLIEGUE RÁPIDO</button>
+        <button class="tab-btn" onclick="setTipo('REPLIEGUE INTEGRAL')" id="tab-integral">REPLIEGUE INTEGRAL</button>
+    </div>
+
+    <form id="registroForm" onsubmit="enviarDatos(event)">
+        <div class="form-group">
+            <label>DÍA Y HORA ACTUAL</label>
+            <button type="button" class="btn-time" onclick="establecerHora()">Capturar Hora Actual</button>
+            <input type="text" id="fechaHora" readonly required placeholder="Presione el botón para registrar hora">
+        </div>
+
+        <div class="form-group">
+            <label>PLACA</label>
+            <input type="text" id="placa" maxlength="6" pattern="[A-Za-z0-9]{6}" style="text-transform: uppercase;" required placeholder="Ej: ABC123">
+        </div>
+
+        <div class="form-group">
+            <label>PROVINCIA</label>
+            <div id="provincia-container" class="button-group">Cargando...</div>
+        </div>
+
+        <div class="form-group" id="grupo-distrito" style="display: none;">
+            <label>DISTRITO</label>
+            <div id="distrito-container" class="button-group"></div>
+        </div>
+
+        <div class="form-group" id="grupo-local" style="display: none;">
+            <label>LOCAL DE VOTACIÓN</label>
+            <input list="locales-list" id="local" placeholder="Escriba para buscar..." required autocomplete="off">
+            <datalist id="locales-list"></datalist>
+        </div>
+
+        <button type="submit" class="btn-submit" id="btn-submit">REGISTRAR LLEGADA</button>
+    </form>
+
+    <script>
+        const API_URL = 'https://script.google.com/macros/s/AKfycbwAC9hA0Zi3JXOfNpeLTsl9ceRhcqm6dFa9jsiqxpM60tGASkov3vD6fkYrBd-qkxxdgA/exec'; 
+        let dataJerarquia = {};
+        let estado = {
+            tipo: 'REPLIEGUE RAPIDO',
+            provincia: '',
+            distrito: ''
+        };
+
+        // Inicialización
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const response = await fetch(API_URL);
+                dataJerarquia = await response.json();
+                renderProvincias();
+            } catch (error) {
+                document.getElementById('provincia-container').innerText = 'Error al cargar datos.';
+            }
+        });
+
+        // Controles de Interfaz
+        function setTipo(tipo) {
+            estado.tipo = tipo;
+            document.getElementById('tab-rapido').classList.toggle('active', tipo === 'REPLIEGUE RAPIDO');
+            document.getElementById('tab-integral').classList.toggle('active', tipo === 'REPLIEGUE INTEGRAL');
+        }
+
+        function establecerHora() {
+            const input = document.getElementById('fechaHora');
+            if (input.value) {
+                const confirmar = confirm("¿Está seguro que desea sobrescribir la hora registrada?");
+                if (!confirmar) return;
+            }
+            const ahora = new Date();
+            input.value = ahora.toLocaleString('es-PE');
+        }
+
+        // Renderizado dinámico (Cascada)
+        function renderProvincias() {
+            const container = document.getElementById('provincia-container');
+            container.innerHTML = '';
+            Object.keys(dataJerarquia).forEach(prov => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'selection-btn';
+                btn.innerText = prov;
+                btn.onclick = () => seleccionarProvincia(prov, btn);
+                container.appendChild(btn);
+            });
+        }
+
+        function seleccionarProvincia(prov, btn) {
+            estado.provincia = prov;
+            estado.distrito = ''; // Reset
+            actualizarBotonesActivos(btn.parentElement, btn);
+            document.getElementById('grupo-distrito').style.display = 'block';
+            document.getElementById('grupo-local').style.display = 'none';
+            document.getElementById('local').value = '';
+            
+            const container = document.getElementById('distrito-container');
+            container.innerHTML = '';
+            Object.keys(dataJerarquia[prov]).forEach(dist => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'selection-btn';
+                b.innerText = dist;
+                b.onclick = () => seleccionarDistrito(dist, b);
+                container.appendChild(b);
+            });
+        }
+
+        function seleccionarDistrito(dist, btn) {
+            estado.distrito = dist;
+            actualizarBotonesActivos(btn.parentElement, btn);
+            document.getElementById('grupo-local').style.display = 'block';
+            document.getElementById('local').value = '';
+            
+            const datalist = document.getElementById('locales-list');
+            datalist.innerHTML = '';
+            dataJerarquia[estado.provincia][dist].forEach(local => {
+                const option = document.createElement('option');
+                option.value = local;
+                datalist.appendChild(option);
+            });
+        }
+
+        function actualizarBotonesActivos(container, botonActivo) {
+            Array.from(container.children).forEach(btn => btn.classList.remove('active'));
+            botonActivo.classList.add('active');
+        }
+
+        // Envío de datos
+        async function enviarDatos(e) {
+            e.preventDefault();
+            const btnSubmit = document.getElementById('btn-submit');
+            btnSubmit.disabled = true;
+            btnSubmit.innerText = 'ENVIANDO...';
+
+            const payload = {
+                tipoRepliegue: estado.tipo,
+                fechaHora: document.getElementById('fechaHora').value,
+                placa: document.getElementById('placa').value,
+                provincia: estado.provincia,
+                distrito: estado.distrito,
+                local: document.getElementById('local').value
+            };
+
+            try {
+                await fetch(API_URL, {
+                    method: 'POST',
+                    mode: 'no-cors', // Evita bloqueos de CORS estándar en Apps Script
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                alert('Registro guardado exitosamente.');
+                document.getElementById('registroForm').reset();
+                estado.provincia = ''; estado.distrito = '';
+                document.getElementById('grupo-distrito').style.display = 'none';
+                document.getElementById('grupo-local').style.display = 'none';
+                renderProvincias(); // Resetea la interfaz visual de botones
+            } catch (error) {
+                alert('Ocurrió un error al guardar.');
+            } finally {
+                btnSubmit.disabled = false;
+                btnSubmit.innerText = 'REGISTRAR LLEGADA';
+            }
+        }
+    </script>
+</body>
+</html>
